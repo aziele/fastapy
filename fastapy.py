@@ -7,9 +7,9 @@ import pathlib
 import typing
 import zipfile
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
-DEFAULT_WRAP = 70
+DEFAULT_WRAP = 80
 
 
 class Record:
@@ -18,10 +18,11 @@ class Record:
     Attributes:
         id  (str)         : Sequence identifier
         seq (str)         : Sequence
-        description (str) : Description line (defline)
+        desc (str)        : Description (text after the id), empty if none
+        description (str) : Full header line without '>' (id + desc)
     """
 
-    def __init__(self, id: str, seq: str, desc: typing.Optional[str] = None):
+    def __init__(self, id: str, seq: str, desc: str = ""):
         """Creates a Record.
 
         Example:
@@ -34,22 +35,22 @@ class Record:
         """
         self.id = id
         self.seq = seq
-        self.desc = desc
+        self.desc = desc if desc is not None else ""
 
     @property
     def description(self) -> str:
-        """Returns a description line (defline) of FASTA record.
+        """Returns the full header line (id and desc), without the '>'.
 
         Example:
         >>> record = Record(id="NP_055309.2", seq="MRELEAKAT", desc="TNRC6A")
         >>> print(record.description)
-        >NP_055309.2 TNRC6A
+        NP_055309.2 TNRC6A
 
         >>> record = Record(id="seqid", seq="ATCGA")
         >>> print(record.description)
-        >seqid
+        seqid
         """
-        lst = [f">{self.id}"]
+        lst = [self.id]
         if self.desc:
             lst.append(f"{self.desc}")
         return " ".join(lst)
@@ -58,23 +59,13 @@ class Record:
         """Iterates over the characters in the sequence.
 
         Example:
-        >>> record = Record(id="NP_055309.2", seq="MRELEAKAT", desc="TNRC6A")
+        >>> record = Record(id="seq1", seq="MREL")
         >>> for amino_acid in record:
         ...     print(amino_acid)
         M
         R
         E
         L
-        E
-
-        This is equivalent to iterating over the sequence directly:
-        >>> for amino_acid in record.seq:
-        ...     print(amino_acid)
-        M
-        R
-        E
-        L
-        E
         """
         return iter(self.seq)
 
@@ -114,22 +105,27 @@ class Record:
 
         Args:
         wrap (int): line length to wrap sequence lines.
-          Default: 70 characters, use zero (or None) for no wrapping.
+          Default: 80 characters, use zero (or None) for no wrapping.
 
         Example:
         >>> record = Record(id="NP_055309.2", seq="MRELEAKAT", desc="TNRC6A")
 
-        >>> print(record.format())
+        >>> print(record.format(), end='')
         >NP_055309.2 TNRC6A
         MRELEAKAT
 
-        >>> print(record.format(wrap=3))
+        >>> print(record.format(wrap=3), end='')
         >NP_055309.2 TNRC6A
         MRE
         LEA
         KAT
         """
-        lst = [self.description, "\n"]
+        if wrap is not None:
+            if isinstance(wrap, bool) or not isinstance(wrap, int):
+                raise TypeError("wrap must be an integer or None")
+            if wrap < 0:
+                raise ValueError("wrap must be non-negative")
+        lst = [">", self.description, "\n"]
         if wrap:
             for i in range(0, len(self.seq), wrap):
                 lst.append(f'{self.seq[i:i + wrap]}\n')
@@ -235,7 +231,7 @@ def write(
         destination: a filename, pathlib.Path, or writable text handle.
             Supports plain, gzip, and bzip2 files. Files are overwritten;
             supplied handles remain open.
-        wrap (int): line length, default 70; use zero or None for no wrapping.
+        wrap (int): line length, default 80; use zero or None for no wrapping.
 
     Returns:
         The number of records written.
@@ -251,12 +247,6 @@ def write(
     >>> write(records.values(), "sequences.fasta.gz")
     2
     """
-    if wrap is not None:
-        if isinstance(wrap, bool) or not isinstance(wrap, int):
-            raise TypeError("wrap must be an integer or None")
-        if wrap < 0:
-            raise ValueError("wrap must be non-negative")
-
     if isinstance(records, Record):
         records = (records,)
 
@@ -291,16 +281,16 @@ def to_dict(records) -> dict:
         A dict mapping sequence id (key) to `Record` object (value).
 
     Raises:
-        ValuError: If duplicate record ids are found.
+        ValueError: If duplicate record ids are found.
 
     Example:
-    >>> import fasta
-    >>> record_dict = fasta.to_dict(fasta.parse("test.fasta"))
+    >>> import fastapy
+    >>> record_dict = fastapy.to_dict(fastapy.parse("test.fasta"))
     >>> print(sorted(record_dict.keys()))
-    ["ENO94161.1", "NP_002433.1", "sequence"]
-    >>> print(record_dict["ENO94161.1"].description)
+    ['ENO94161.1', 'NP_002433.1', 'sequence']
+    >>> print(record_dict["ENO94161.1"].desc)
     RRM domain-containing RNA-binding protein
-    >>> len(pdict)
+    >>> len(record_dict)
     3
     """
     d = {}

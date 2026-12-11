@@ -14,6 +14,13 @@ license = "GPL-3.0-or-later"
 classifiers = [
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Operating System :: OS Independent",
     "Topic :: Scientific/Engineering",
     "Topic :: Scientific/Engineering :: Bio-Informatics",
@@ -28,3 +35,4 @@ version = {attr = "fastapy.__version__"}
 [project.urls]
 Documentation = "https://github.com/aziele/fastapy"
 Source = "https://github.com/aziele/fastapy"
+Changelog = "https://github.com/aziele/fastapy/blob/main/CHANGELOG.md"

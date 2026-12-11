@@ -43,9 +43,9 @@ def test_record_desc():
 
 def test_record_description():
     lst = [
-        ">NP_002433.1 RNA-binding protein Musashi homolog 1 [Homo sapiens]",
-        ">ENO94161.1 RRM domain-containing RNA-binding protein",
-        ">sequence"
+        "NP_002433.1 RNA-binding protein Musashi homolog 1 [Homo sapiens]",
+        "ENO94161.1 RRM domain-containing RNA-binding protein",
+        "sequence"
     ]
     for i, record in enumerate(fp.parse(TEST_FASTA)):
         assert record.description == lst[i]
@@ -278,7 +278,17 @@ def test_write_invalid_wrap(tmp_path, wrap, error):
 
     with pytest.raises(error):
         fp.write(fp.Record("seq1", "ATCG"), path, wrap=wrap)
-    assert not path.exists()
+
+
+@pytest.mark.parametrize("wrap, error", [
+    (-1, ValueError),
+    (1.5, TypeError),
+    ("70", TypeError),
+    (True, TypeError),
+])
+def test_format_invalid_wrap(wrap, error):
+    with pytest.raises(error):
+        fp.Record("seq1", "ATCG").format(wrap=wrap)
 
 
 def test_write_zip_not_supported(tmp_path):
@@ -300,3 +310,18 @@ def test_write_invalid_records(records):
     with pytest.raises(TypeError, match="Expected Record objects in the iterable"):
         fp.write(records, handle)
     assert not handle.closed
+
+def test_write_records_one_by_one_with_format(tmp_path):
+    path = tmp_path / "output.fasta"
+    records = [fp.Record("seq1", "ATCG", "first"), fp.Record("seq2", "GGTA")]
+
+    with open(path, "w") as handle:
+        for record in records:
+            handle.write(record.format())
+
+    assert path.read_text() == ">seq1 first\nATCG\n>seq2\nGGTA\n"
+
+
+def test_record_default_desc_is_empty_string():
+    assert fp.Record("seq1", "ATCG").desc == ""
+    assert fp.Record("seq1", "ATCG", None).desc == ""

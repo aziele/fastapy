@@ -6,14 +6,12 @@
 
 # fastapy
 
-A lightweight Python package to read and write sequence records in [FASTA format](https://en.wikipedia.org/wiki/FASTA_format), with support for compressed files and no external dependencies.
+A lightweight Python package to read and write sequences in [FASTA format](https://en.wikipedia.org/wiki/FASTA_format).
 
-## Key features
-
-- **No dependencies:** Uses only the Python standard library.
-- **Streaming:** Reads and writes records one by one without loading entire files into memory.
-- **Compression:** Reads gzip, bzip2, and ZIP files; writes gzip and bzip2 files.
-- **Path support:** Accepts string paths and `pathlib.Path` objects.
+- No dependencies beyond the Python standard library.
+- Reads plain and compressed files (`.gz`, `.bz2`, `.zip`).
+- Writes plain and compressed files (`.gz`, `.bz2`).
+- Reads one record at a time, so you can process large FASTA files without loading all records into memory.
 
 ## Installation
 
@@ -29,196 +27,222 @@ Or install directly from GitHub:
 pip install "git+https://github.com/aziele/fastapy.git"
 ```
 
-Because `fastapy` has no third-party dependencies, you can also use it directly by downloading or cloning the repository:
-
-```bash
-git clone https://github.com/aziele/fastapy.git
-cd fastapy
-python -c "import fastapy"
-```
-
 ## Quick start
 
-Read a FASTA file and save sequences of at least 100 residues to a compressed file:
-
 ```python
 import fastapy
 
-records = (
-    record
-    for record in fastapy.parse("input.fasta")
-    if len(record) >= 100
-)
-count = fastapy.write(records, "filtered.fasta.gz")
-print(f"Wrote {count} records")
+for record in fastapy.parse("sequences.fasta"):
+    print(record.id, record.desc, len(record))
 ```
 
-Records are processed one by one without loading the entire file into memory.
+Running this code on the [example file](#example-file) prints:
 
-## Usage
+```text
+P01308 Insulin [Homo sapiens] 110
+P01501 Melittin [Apis mellifera] 70
+ENO94161.1 RRM domain-containing RNA-binding protein 79
+```
 
-| Object or function | Purpose |
-|---|---|
-| `Record(id, seq, desc=None)` | Create a record from an identifier, sequence, and optional description |
-| `parse(filename)` | Iterate over records in a plain or compressed FASTA file |
-| `parse_handle(handle)` | Iterate over FASTA records from an open text handle |
-| `read(filename)` | Return the first record from a FASTA file |
-| `to_dict(records)` | Create a dictionary mapping sequence identifiers to records |
-| `write(records, destination)` | Write records to a file |
+Each FASTA entry consists of a header line beginning with `>` and the sequence that follows it. fastapy represents each entry as a `Record` object. The first whitespace-delimited field in the header becomes `record.id`, and the remaining text becomes `record.desc`. The sequence is stored as a single string even if it spans multiple lines in the file.
 
-### Reading records
+| Expression | Value for the insulin record |
+| --- | --- |
+| `record.id` | `P01308` |
+| `record.desc` | `Insulin [Homo sapiens]` (an empty string if the header has no description) |
+| `record.description` | `P01308 Insulin [Homo sapiens]` |
+| `record.seq` | `MALWMRLLPLLALLALWGPD...` |
+| `len(record)` | `110` |
 
-Use `parse()` to iterate over FASTA records:
+## Example file
+
+To run the file-based examples, save these three protein sequences as `sequences.fasta`.
+
+```text
+>P01308 Insulin [Homo sapiens]
+MALWMRLLPLLALLALWGPDPAAAFVNQHLCGSHLVEALYLVCGERGFFYTPKTRREAED
+LQVGQVELGGGPGAGSLQPLALEGSLQKRGIVEQCCTSICSLYQLENYCN
+>P01501 Melittin [Apis mellifera]
+MKFLVNVALVFMVVYISYIYAAPEPEPAPEPEAEADAEADPEAGIGAVLKVLTTGLPALISWIKRKRQQG
+>ENO94161.1 RRM domain-containing RNA-binding protein
+MKLLISGLGPDTDLDTLRERMRHFGPVLDILVVREGDPERPWFIIDMDITPDVATEVARRIDGIYFHGSF
+VHARVMLHD
+```
+
+## Reading sequences
+
+### Compressed files
+
+fastapy detects compression from the file extension (`.gz`, `.bz2`, or `.zip`). For a ZIP archive, it reads the first file in the archive.
 
 ```python
-import fastapy
-
-for record in fastapy.parse("tests/test.fasta"):
-    print(record.id, len(record), record.seq[:10], record.desc)
-```
-
-Output:
-
-```
-NP_002433.1  362   METDAPQPGL   RNA-binding protein Musashi homolog 1 [Homo sapiens]
-ENO94161.1    79   MKLLISGLGP   RRM domain-containing RNA-binding protein
-sequence     292   MKLSKIALMM
-```
-
-Input can be a filename or `pathlib.Path`. Compression is selected from the extension: `.gz` or `.gzip` (gzip), `.bz2` (bzip2), or `.zip` (ZIP). For ZIP archives, the first entry is read and must be a FASTA text file.
-
-```python
-for record in fastapy.parse("tests/test.fasta.gz"):
+for record in fastapy.parse("sequences.fasta.gz"):
     print(record.id)
-
-# NP_002433.1
-# ENO94161.1
-# sequence
 ```
 
+### File paths
 
-For an open text handle, use `parse_handle()`:
+Functions that accept a file path take either a string or a `pathlib.Path` object.
 
 ```python
-with open("input.fasta") as handle:
+from pathlib import Path
+
+path = Path("data") / "sequences.fasta"
+for record in fastapy.parse(path):
+    print(record.id)
+```
+
+### Read the first record
+
+`read()` returns the first record in a FASTA file.
+
+```python
+record = fastapy.read("sequences.fasta")
+print(record.description)
+```
+
+```text
+P01308 Insulin [Homo sapiens]
+```
+
+### Load all records into a list
+
+`parse()` returns an iterator. To keep all records in memory for indexing or repeated iteration, convert it to a list.
+
+```python
+records = list(fastapy.parse("sequences.fasta"))
+print(len(records))
+print(records[0].id)
+print(records[-1].id)
+```
+
+```text
+3
+P01308
+ENO94161.1
+```
+
+### Look up records by ID
+
+`to_dict()` creates a dictionary keyed by record ID. If two records share an ID, it raises `ValueError`.
+
+```python
+records = fastapy.to_dict(fastapy.parse("sequences.fasta"))
+print(list(records))
+print(records["P01501"].seq)
+```
+
+```text
+['P01308', 'P01501', 'ENO94161.1']
+MKFLVNVALVFMVVYISYIYAAPEPEPAPEPEAEADAEADPEAGIGAVLKVLTTGLPALISWIKRKRQQG
+```
+
+### Read from an open file
+
+Use `parse_handle()` to read records from an open file.
+
+```python
+with open("sequences.fasta") as handle:
     for record in fastapy.parse_handle(handle):
         print(record.id)
 ```
 
-### Reading the first record
+## Writing sequences
 
-Use `read()` to return the first record. Additional records are ignored; a file containing no records raises `ValueError`.
+### Write records to a file
+
+`write()` accepts a single record or an iterable of records and returns the number of records written. It overwrites an existing output file and uses gzip or bzip2 compression for paths ending in `.gz` or `.bz2`, respectively.
 
 ```python
-record = fastapy.read("tests/test.fasta")
-print(record.id)      # NP_002433.1
+records = fastapy.parse("sequences.fasta")
+count = fastapy.write(records, "copy.fasta.gz")
+print(count)
 ```
 
-### Working with records
+```text
+3
+```
 
-A `Record` stores a sequence identifier (`id`), sequence (`seq`), and optional description (`desc`). The `description` property returns the complete FASTA header, including `>`.
+This call consumes the iterator returned by `parse()`. To write the same records again, call `parse()` again or load them into a list before the first write.
+
+`write()` also accepts an open file and leaves it open for the caller to close.
+
+```python
+with open("copy.fasta", "w") as handle:
+    fastapy.write(fastapy.parse("sequences.fasta"), handle)
+```
+
+### Format individual records
+
+`record.format()` returns a record as FASTA text. This example writes only sequences that are at least 75 amino acids long.
+
+```python
+with open("long_sequences.fasta", "w") as handle:
+    for record in fastapy.parse("sequences.fasta"):
+        if len(record) >= 75:
+            handle.write(record.format())
+```
+
+The file `long_sequences.fasta` contains:
+
+```text
+>P01308 Insulin [Homo sapiens]
+MALWMRLLPLLALLALWGPDPAAAFVNQHLCGSHLVEALYLVCGERGFFYTPKTRREAEDLQVGQVELGGGPGAGSLQPL
+ALEGSLQKRGIVEQCCTSICSLYQLENYCN
+>ENO94161.1 RRM domain-containing RNA-binding protein
+MKLLISGLGPDTDLDTLRERMRHFGPVLDILVVREGDPERPWFIIDMDITPDVATEVARRIDGIYFHGSFVHARVMLHD
+```
+
+### Set the sequence line width
+
+`record.format()` and `write()` wrap sequence lines at 80 characters by default. Set `wrap` to a different width, or use `wrap=0` or `wrap=None` to put each sequence on a single line.
+
+```python
+record = fastapy.read("sequences.fasta")
+print(record.format(wrap=40), end="")
+```
+
+```text
+>P01308 Insulin [Homo sapiens]
+MALWMRLLPLLALLALWGPDPAAAFVNQHLCGSHLVEALY
+LVCGERGFFYTPKTRREAEDLQVGQVELGGGPGAGSLQPL
+ALEGSLQKRGIVEQCCTSICSLYQLENYCN
+```
+
+To write unwrapped sequences to a file, pass `wrap=0` to `write()`.
+
+```python
+records = fastapy.parse("sequences.fasta")
+fastapy.write(records, "copy.fasta", wrap=0)
+```
+
+## Creating records
 
 ```python
 record = fastapy.Record(
-    id='NP_950171.2', 
-    seq='MEEEAETEEQQRFSYQQRLKAAVHYTVGCLCEEVALDKEMQFSKQTIAAISELTFRQCENFAKDLEMFASICRKRQE',
-    desc='APITD1-CORT protein isoform 2 [Homo sapiens]'
+    id="melittin",
+    seq="GIGAVLKVLTTGLPALISWIKRKRQQ",
+    desc="mature peptide",
 )
-
-print(record.id)            # NP_950171.2
-print(record.desc)          # APITD1-CORT protein isoform 2 [Homo sapiens]
-print(record.seq)           # MEEEAE..
-print(record.description)   # >NP_950171.2 G APITD1-CORT protein isoform 2 [Homo sapiens]
-print(len(record))          # 77
-print('EEEA' in record)     # True
+print(record.format(), end="")
+print(len(record))
+print("KRKR" in record)
 ```
 
-Iterating over a record yields its sequence characters. 
-
-```python
-print(list(record)[:10])
-# ['M', 'E', 'E', 'E', 'A', 'E', 'T', 'E', 'E', 'Q']
+```text
+>melittin mature peptide
+GIGAVLKVLTTGLPALISWIKRKRQQ
+26
+True
 ```
 
-By default, sequences are wrapped at 70 characters per line. Use `wrap` to set a different line width, or `wrap=None` (or `wrap=0`) for no wrapping.
+## Changelog
 
-```python
-print(record)
-# >NP_950171.2 APITD1-CORT protein isoform 2 [Homo sapiens]
-# MEEEAETEEQQRFSYQQRLKAAVHYTVGCLCEEVALDKEMQFSKQTIAAISELTFRQCENFAKDLEMFAS
-# ICRKRQE
-
-print(record.format(wrap=30), end="")
-# >NP_950171.2 APITD1-CORT protein isoform 2 [Homo sapiens]
-# MEEEAETEEQQRFSYQQRLKAAVHYTVGCL
-# CEEVALDKEMQFSKQTIAAISELTFRQCEN
-# FAKDLEMFASICRKRQE
-
-print(record.format(wrap=None), end="")
-# >NP_950171.2 APITD1-CORT protein isoform 2 [Homo sapiens]
-# MEEEAETEEQQRFSYQQRLKAAVHYTVGCLCEEVALDKEMQFSKQTIAAISELTFRQCENFAKDLEMFASICRKRQE
-```
-
-The default line width is 70 characters. Use `wrap=0` or `wrap=None` for no wrapping.
-
-### Storing records in a list or dictionary
-
-Use a list for repeated access or positional indexing:
-
-```python
-records = list(fastapy.parse("input.fasta"))
-print(records[0].id)   # First record id
-print(records[-1].id)  # Last record id
-```
-
-Use `to_dict()` to index records by identifier. Duplicate identifiers raise `ValueError`.
-
-```python
-records = fastapy.to_dict(fastapy.parse("tests/test.fasta"))
-print(records["NP_002433.1"].description)
-# NP_002433.1 RNA-binding protein Musashi homolog 1 [Homo sapiens]
-```
-
-Both approaches store all records in memory.
-
-### Writing records
-
-Use `write()` to save a single record or an iterable of records to a filename, `pathlib.Path`, or open text handle. The function returns the number of records written.
-
-```python
-# Write a single record
-record = fastapy.Record(id="seq1", seq="ATCG")
-fastapy.write(record, "sequence.fasta")
-
-# Write a list of records
-records = [record, fastapy.Record(id="seq2", seq="GGTA")]
-count = fastapy.write(records, "sequences.fasta", wrap=80)
-print(count)  # 2
-
-# Write records stored in a dictionary
-records_by_id = fastapy.to_dict(records)
-fastapy.write(records_by_id.values(), "sequences.fasta.gz")
-
-# Write directly from a generator
-fastapy.write(fastapy.parse("input.fasta"), "output.fasta.bz2", wrap=0)
-```
-
-Compression and options:
-
-- Output compression is selected from the extension: `.gz` or `.gzip` for gzip, and `.bz2` for bzip2.
-- ZIP output is not supported; a `.zip` destination raises `ValueError`.
-- Sequences are wrapped to 70 characters by default. Use `wrap=0` or `wrap=None` for no wrapping.
-- Existing output files are overwritten.
-- When you pass an open text handle, `write()` does not close it.
-
-```python
-with open("sequences.fasta", "w") as handle:
-    fastapy.write(records, handle)
-```
+See [CHANGELOG.md](CHANGELOG.md) for the changes in each release.
 
 ## Testing
 
-From the repository root, run:
+From the repository root:
 
 ```bash
 pip install pytest
