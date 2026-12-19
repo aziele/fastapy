@@ -10,12 +10,12 @@ jobs:
   build:
     runs-on: ubuntu-latest
     # Run each Python version inside the official Docker image for that version,
-    # so old versions (3.8, 3.9) keep working when GitHub updates its runners.
+    # so old versions keep working when GitHub updates its runners.
     container: python:${{ matrix.python-version }}
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
 
     steps:
     - uses: actions/checkout@v4

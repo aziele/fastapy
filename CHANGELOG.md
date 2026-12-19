@@ -4,6 +4,31 @@ All notable changes to fastapy are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-19
+
+### Added
+
+- `Record.header` property: the header line including the leading `>` (e.g. `>NP_002433.1 RNA-binding protein`). `Record.description` is the same line without the `>`.
+
+### Changed
+
+- Python 3.10 or later is now required. Python 3.8 and 3.9 are no longer supported.
+- Parsing now raises `ValueError` if there is text before the first header. Previously this text was returned as a record with `id=None`.
+- Files are now always read as UTF-8, matching `write()`. Previously the system default encoding was used, which could corrupt non-ASCII descriptions on Windows.
+- `write()` now checks `wrap` before writing, even if there are no records.
+- The `to_dict()` error for repeated ids now says `Duplicated id` instead of `Duplicated key`.
+
+### Fixed
+
+- `write()` no longer destroys an existing file when an error occurs or when the records are being parsed from that same file. The file is now replaced only after all records have been written.
+- Records with an empty sequence are no longer skipped when parsing.
+- Blank lines before the first header no longer produce a record with `id=None`.
+- Files starting with a UTF-8 byte order mark (BOM) are now read correctly.
+
+### Testing
+
+- Continuous integration now runs on Python 3.10–3.14.
+
 ## [1.2.0] - 2026-12-11
 
 ### Changed

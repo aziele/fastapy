@@ -1,7 +1,9 @@
 import bz2
 import gzip
 import io
+import os
 import pathlib
+import zipfile
 
 import pytest
 
@@ -183,7 +185,7 @@ def test_to_dict_duplicate_records():
         fp.Record(id="id2", seq="CGTA"),
         fp.Record(id="id1", seq="ATGC"),
     ]
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Duplicated id: 'id1'"):
         fp.to_dict(records)
 
 
@@ -325,3 +327,128 @@ def test_write_records_one_by_one_with_format(tmp_path):
 def test_record_default_desc_is_empty_string():
     assert fp.Record("seq1", "ATCG").desc == ""
     assert fp.Record("seq1", "ATCG", None).desc == ""
+
+
+@pytest.mark.parametrize("content, expected", [
+    (">a\n>b\nAC\n>c\n", [("a", ""), ("b", "AC"), ("c", "")]),
+    (">a\n\n>b\nAC\n", [("a", ""), ("b", "AC")]),
+    (">a", [("a", "")]),
+    ("\n  \n>a\nAC\n", [("a", "AC")]),
+    ("\n\n", []),
+])
+def test_parse_empty_sequences_and_blank_lines(content, expected):
+    records = fp.parse_handle(io.StringIO(content))
+    assert [(record.id, record.seq) for record in records] == expected
+
+
+def test_parse_text_before_first_header():
+    with pytest.raises(ValueError, match="before the first"):
+        list(fp.parse_handle(io.StringIO("ACGT\n>a\nAC\n")))
+
+
+@pytest.mark.parametrize("wrap", [fp.DEFAULT_WRAP, 0])
+def test_write_empty_sequence_round_trip(tmp_path, wrap):
+    path = tmp_path / "output.fasta"
+    records = [fp.Record("seq1", ""), fp.Record("seq2", "AT"), fp.Record("seq3", "")]
+
+    assert fp.write(records, path, wrap=wrap) == 3
+    result = [(record.id, record.seq) for record in fp.parse(path)]
+    assert result == [("seq1", ""), ("seq2", "AT"), ("seq3", "")]
+
+
+@pytest.mark.parametrize("suffix", ["", ".gz", ".bz2", ".zip"])
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
+def test_parse_utf8(tmp_path, monkeypatch, suffix, encoding):
+    # Simulate a system whose default encoding is not UTF-8.
+    text_wrapper = io.TextIOWrapper
+
+    def wrapper(buffer, encoding=None, *args, **kwargs):
+        if encoding in (None, "locale"):
+            encoding = "cp1252"
+        return text_wrapper(buffer, encoding, *args, **kwargs)
+
+    def open_cp1252(file, mode="r", encoding="cp1252", **kwargs):
+        return open(file, mode, encoding=encoding, **kwargs)
+
+    data = ">seq1 caf\u00e9\nATCG\n".encode(encoding)
+    path = tmp_path / ("input.fasta" + suffix)
+    if suffix == ".zip":
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("input.fasta", data)
+    else:
+        opener = {".gz": gzip.open, ".bz2": bz2.open}.get(suffix, open)
+        with opener(path, "wb") as handle:
+            handle.write(data)
+
+    monkeypatch.setattr(fp, "open", open_cp1252, raising=False)
+    monkeypatch.setattr(io, "TextIOWrapper", wrapper)
+    record = fp.read(path)
+    assert (record.id, record.desc, record.seq) == ("seq1", "caf\u00e9", "ATCG")
+
+
+@pytest.mark.parametrize("suffix", ["", ".gz", ".bz2"])
+def test_write_to_the_file_being_parsed(tmp_path, suffix):
+    path = tmp_path / ("output.fasta" + suffix)
+    fp.write([fp.Record("seq1", "ATCG"), fp.Record("seq2", "GGTA")], path)
+
+    assert fp.write(fp.parse(path), path, wrap=2) == 2
+    assert [record.seq for record in fp.parse(path)] == ["ATCG", "GGTA"]
+    assert list(tmp_path.iterdir()) == [path]
+
+
+@pytest.mark.parametrize("records, wrap, error", [
+    ([fp.Record("seq1", "ATCG")], -1, ValueError),
+    ([], -1, ValueError),
+    ([fp.Record("seq1", "ATCG"), "ATCG"], 80, TypeError),
+])
+def test_write_error_keeps_existing_file(tmp_path, records, wrap, error):
+    path = tmp_path / "output.fasta"
+    path.write_text(">old\nAT\n")
+
+    with pytest.raises(error):
+        fp.write(records, path, wrap=wrap)
+    assert path.read_text() == ">old\nAT\n"
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_write_error_does_not_create_file(tmp_path):
+    with pytest.raises(TypeError):
+        fp.write(["ATCG"], tmp_path / "output.fasta")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_write_relative_path(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    assert fp.write(fp.Record("seq1", "AT"), "output.fasta") == 1
+    assert (tmp_path / "output.fasta").read_text() == ">seq1\nAT\n"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX")
+def test_write_keeps_permissions_and_symlink(tmp_path):
+    path = tmp_path / "output.fasta"
+    path.write_text(">old\nAT\n")
+    path.chmod(0o640)
+    link = tmp_path / "link.fasta"
+    link.symlink_to(path)
+
+    assert fp.write(fp.Record("seq1", "AT"), link) == 1
+    assert link.is_symlink()
+    assert path.read_text() == ">seq1\nAT\n"
+    assert path.stat().st_mode & 0o777 == 0o640
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX")
+def test_write_special_file():
+    assert fp.write(fp.Record("seq1", "AT"), os.devnull) == 1
+    assert not os.path.isfile(os.devnull)
+
+
+@pytest.mark.parametrize("desc, expected", [
+    ("example", ">seq1 example"),
+    ("", ">seq1"),
+])
+def test_record_header(desc, expected):
+    record = fp.Record("seq1", "ATCG", desc)
+    assert record.header == expected
+    assert record.format() == expected + "\nATCG\n"

@@ -15,7 +15,7 @@ A lightweight Python package to read and write sequences in [FASTA format](https
 
 ## Installation
 
-Requires Python 3.8 or later. Install from [PyPI](https://pypi.org/project/fastapy/):
+Requires Python 3.10 or later. Install from [PyPI](https://pypi.org/project/fastapy/):
 
 ```bash
 pip install fastapy
@@ -51,6 +51,7 @@ Each FASTA entry consists of a header line beginning with `>` and the sequence t
 | `record.id` | `P01308` |
 | `record.desc` | `Insulin [Homo sapiens]` (an empty string if the header has no description) |
 | `record.description` | `P01308 Insulin [Homo sapiens]` |
+| `record.header` | `>P01308 Insulin [Homo sapiens]` |
 | `record.seq` | `MALWMRLLPLLALLALWGPD...` |
 | `len(record)` | `110` |
 
@@ -122,9 +123,9 @@ P01308
 ENO94161.1
 ```
 
-### Look up records by ID
+### Look up records by id
 
-`to_dict()` creates a dictionary keyed by record ID. If two records share an ID, it raises `ValueError`.
+`to_dict()` creates a dictionary keyed by record id. If two records share an id, it raises `ValueError`.
 
 ```python
 records = fastapy.to_dict(fastapy.parse("sequences.fasta"))
@@ -147,11 +148,15 @@ with open("sequences.fasta") as handle:
         print(record.id)
 ```
 
+### Empty sequences and invalid files
+
+A header without a sequence gives a record with an empty `seq`. Blank lines are ignored. Any other text before the first header raises `ValueError`. Files are read and written as UTF-8.
+
 ## Writing sequences
 
 ### Write records to a file
 
-`write()` accepts a single record or an iterable of records and returns the number of records written. It overwrites an existing output file and uses gzip or bzip2 compression for paths ending in `.gz` or `.bz2`, respectively.
+`write()` accepts a single record or an iterable of records and returns the number of records written. It uses gzip or bzip2 compression for paths ending in `.gz` or `.bz2`, respectively.
 
 ```python
 records = fastapy.parse("sequences.fasta")
@@ -163,7 +168,13 @@ print(count)
 3
 ```
 
-This call consumes the iterator returned by `parse()`. To write the same records again, call `parse()` again or load them into a list before the first write.
+An existing output file is replaced only after all records have been written. If an error occurs, the original file is kept. This also makes it safe to write to the file you are reading from, for example to change its line width:
+
+```python
+fastapy.write(fastapy.parse("copy.fasta.gz"), "copy.fasta.gz", wrap=60)
+```
+
+`write()` consumes the iterator returned by `parse()`. To write the same records again, call `parse()` again or load them into a list before the first write.
 
 `write()` also accepts an open file and leaves it open for the caller to close.
 
