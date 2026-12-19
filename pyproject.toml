@@ -10,7 +10,7 @@ authors = [
     {name = "Maciej Michalczyk", email = "mccv99@gmail.com"}
 ]
 readme = "README.md"
-license = "GPL-3.0-or-later"
+license = "MIT"
 classifiers = [
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",

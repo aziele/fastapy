@@ -10,7 +10,7 @@ import tempfile
 import zipfile
 from collections.abc import Iterable, Iterator
 
-__version__ = "1.3.0"
+__version__ = "1.3.1"
 
 DEFAULT_WRAP = 80
 

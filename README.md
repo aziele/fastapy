@@ -247,6 +247,39 @@ GIGAVLKVLTTGLPALISWIKRKRQQ
 True
 ```
 
+## Coming from Biopython
+
+fastapy follows the naming of Biopython's `SeqIO`, so switching takes only small changes. `record.id` and `record.description` mean the same in both packages.
+
+### Same task, side by side
+
+| Task | Biopython | fastapy |
+| --- | --- | --- |
+| Import | `from Bio import SeqIO` | `import fastapy` |
+| Iterate over records | `SeqIO.parse("a.fasta", "fasta")` | `fastapy.parse("a.fasta")` |
+| Read a `.gz` file | `SeqIO.parse(gzip.open("a.fasta.gz", "rt"), "fasta")` | `fastapy.parse("a.fasta.gz")` |
+| Get the first record | `next(SeqIO.parse("a.fasta", "fasta"))` | `fastapy.read("a.fasta")` |
+| Index records by id | `SeqIO.to_dict(records)` | `fastapy.to_dict(records)` |
+| Write records | `SeqIO.write(records, "b.fasta", "fasta")` | `fastapy.write(records, "b.fasta")` |
+| Format a record | `record.format("fasta")` | `record.format()` |
+
+### What is different
+
+| | Biopython `SeqIO` | fastapy |
+| --- | --- | --- |
+| Dependencies | NumPy | None |
+| Import time* | about 190 ms | about 20 ms |
+| Compressed files | Opened by the user | Detected from the file extension |
+| Error while writing a file | Leaves a partly written file | Keeps the original file |
+| Writing to the file being read | Can lose records | Safe |
+| Sequence line width | 60 | 80 by default, set with `wrap` |
+| `record.seq` | `Seq` object | Plain string |
+| File with several records | `SeqIO.read()` raises an error | `fastapy.read()` returns the first record |
+| Sequence methods (e.g. `translate()`) | Yes | No |
+| Other formats (e.g. GenBank, FASTQ) | Yes | No |
+
+<sub>* Median of 30 runs with Biopython 1.89 and Python 3.13 on Linux, excluding Python's own startup time.</sub>
+
 ## Changelog
 
 See [CHANGELOG.md](CHANGELOG.md) for the changes in each release.
@@ -262,4 +295,4 @@ pytest
 
 ## License
 
-Distributed under the terms of the [GNU General Public License, version 3](https://www.gnu.org/licenses/gpl-3.0.html).
+Distributed under the terms of the [MIT License](https://github.com/aziele/fastapy/blob/main/LICENSE).

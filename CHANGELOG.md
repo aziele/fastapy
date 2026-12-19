@@ -4,6 +4,16 @@ All notable changes to fastapy are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.3.1] - 2026-12-19
+
+### Changed
+
+- The license is now MIT (previously GPL-3.0-or-later).
+
+### Documentation
+
+- Added a "Coming from Biopython" section to the README.
+
 ## [1.3.0] - 2026-12-19
 
 ### Added
